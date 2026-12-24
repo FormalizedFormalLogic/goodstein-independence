@@ -67,9 +67,14 @@ jobs:
           path: .lake/GoodsteinPA-x86_64-unknown-linux-gnu.tar.gz
           key: ${{ steps.project-cache.outputs.cache-primary-key }}
 
-      # Every declaration may use only the axioms `forgive.yml` accepts.
+      # `forgive.yml` can forgive a declaration proved by `sorry`, so `sorryAx` is rejected apart.
       - name: Audit axioms
-        run: lake exe forgive GoodsteinPA
+        run: |
+          lake exe forgive GoodsteinPA --json "$RUNNER_TEMP/forgive.json"
+          if jq -e '.axiomsUsed | index("sorryAx")' "$RUNNER_TEMP/forgive.json" >/dev/null; then
+            echo "'sorry' is not allowed; declare the unproved statement as an 'axiom'"
+            exit 1
+          fi
 
       # Blueprint status gate: reconcile each `@[goodstein_blueprint]` claim against its real footprint.
       # - name: Blueprint status gate (collectAxioms vs claim)
@@ -90,10 +95,13 @@ jobs:
           fi
 
       - uses: ts-graphviz/setup-graphviz@v2
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
       - name: Generate import graph
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         run: just import-graph
 
       - name: Upload lean artifacts
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
         with:
           name: lean-artifacts
